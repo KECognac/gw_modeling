@@ -1,0 +1,35 @@
+name: gw_modeling
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12
+  - pip
+  # --- modeling core ---
+  - flopy
+  - numpy
+  - pandas
+  - scipy
+  - matplotlib
+  - pyyaml
+  # --- geospatial ---
+  - geopandas
+  - shapely
+  - pyproj
+  - rasterio
+  - rioxarray
+  - xarray
+  - netcdf4
+  # --- data clients ---
+  - dataretrieval     # USGS water data (streamflow, groundwater levels)
+  - py3dep            # 3DEP elevation (HyRiver)
+  - pynhd             # NHDPlus flowlines, WBD HUC boundaries (HyRiver)
+  - pygridmet         # gridMET climate (HyRiver)
+  - pygeohydro        # NWIS helpers, soils, land cover (HyRiver)
+  # --- dev ---
+  - jupyterlab
+  - ipykernel
+  - pytest
+  - ruff
+  - pip:
+      - -e .

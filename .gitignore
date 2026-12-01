@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.venv/
+env/
+
+# Data caches and generated models
+/data/
+/models/
+
+# MODFLOW outputs (anywhere)
+*.hds
+*.cbc
+*.bud
+*.lst
+*.ucn
+*.grb
+mfsim.lst
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/

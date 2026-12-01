@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gwmodel"
+version = "0.1.0"
+description = "MODFLOW 6 / FloPy workflow: examples, synthetic models, and data-driven AOI models"
+requires-python = ">=3.11"
+dependencies = ["flopy", "numpy", "pandas", "matplotlib", "pyyaml"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100

@@ -1,0 +1,12 @@
+# Machine-level settings. Paths may be absolute or relative to the repo root.
+# The MF6_EXE / MF6_BIN_DIR environment variables override these values.
+
+modflow:
+  # Directory containing mf6, zbud6, mf5to6, libmf6.dylib
+  bin_dir: /Applications/mf6.8.2_macarm/bin
+  # Directory of the MODFLOW release's example input files
+  examples_dir: /Applications/mf6.8.2_macarm/examples
+
+paths:
+  data_dir: data       # raw/ and processed/ download caches (gitignored)
+  models_dir: models   # generated MODFLOW input/output (gitignored)
