@@ -250,11 +250,11 @@ cached) data, builds, runs, and writes a summary report of fit statistics.
 
 ## Milestone checklist
 
-- [ ] Phase 0: env + mf6 runs from Python
-- [ ] Phase 1: TWRI release example run, loaded, rebuilt, and verified
-- [ ] Phase 2a: synthetic steady-state model from YAML
-- [ ] Phase 2b: synthetic transient model with OBS output
-- [ ] Phase 2c: Theis / analytical tests pass
+- [x] Phase 0: env + mf6 runs from Python
+- [x] Phase 1: TWRI release example run, loaded, rebuilt, and verified
+- [x] Phase 2a: synthetic steady-state model from YAML
+- [x] Phase 2b: synthetic transient model with OBS output
+- [x] Phase 2c: Theis / analytical tests pass
 - [ ] Phase 3a–b: AOI + georeferenced grid
 - [ ] Phase 3c: DEM-based top and layer bottoms
 - [ ] Phase 3d–e: streams (DRN/RIV → SFR) and lateral boundaries

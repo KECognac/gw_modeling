@@ -52,7 +52,7 @@ def run_mf6(ws: str | Path, settings: Settings | None = None, silent: bool = Tru
     """
     s = settings or load_settings()
     ws = Path(ws)
-    result = subprocess.run([str(s.mf6)], cwd=ws, capture_output=True, text=True)
+    result = subprocess.run([str(s.mf6)], cwd=ws, capture_output=True, text=True, check=False)
     if not silent:
         print(result.stdout)
     if "Normal termination" not in result.stdout:

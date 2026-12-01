@@ -1,0 +1,69 @@
+# Phase 2 synthetic model: a 5 km x 5 km valley, not tied to real coordinates.
+#
+#   west edge: a lake (constant head)  |  north-south stream at x ~ 3 km
+#   land surface rises to the east     |  two pumping wells, uniform recharge
+#
+# Units: meters and days. Cell indices are zero-based (layer, row, col);
+# row 0 is the north edge.
+
+name: synthetic
+
+grid:
+  nlay: 2
+  nrow: 50
+  ncol: 50
+  delr: 100.0           # column width (m)
+  delc: 100.0           # row height (m)
+  top:                  # tilted plane: z = z0 + sx * x  (x from the west edge)
+    z0: 100.0
+    sx: 0.006           # 6 m per km -> 130 m at the east edge
+  botm: [60.0, 0.0]     # layer bottoms (m)
+
+properties:
+  icelltype: [1, 0]     # layer 1 unconfined (convertible), layer 2 confined
+  k: [10.0, 5.0]        # horizontal K (m/d)
+  k33: [1.0, 0.5]       # vertical K (m/d)
+  ss: [1.0e-5, 1.0e-5]  # specific storage (1/m)
+  sy: [0.15, 0.15]      # specific yield (-)
+  strt: 100.0           # starting head (m)
+
+lake:                   # constant-head boundary
+  edge: west
+  layers: [0, 1]
+  stage: 100.0
+
+river:
+  col: 30               # x = 3,050 m
+  rows: [0, 49]         # first and last row (inclusive), north to south
+  stage: [106.0, 102.0] # stage at the first and last row; linear in between
+  depth: 1.0            # river bottom = stage - depth
+  k_bed: 0.5            # streambed K (m/d)
+  width: 10.0           # m
+  thickness: 1.0        # streambed thickness (m)
+
+recharge:
+  mean: 0.0005          # m/d (~180 mm/yr)
+  seasonal_amplitude: 0.9   # fraction of mean; 0 = constant
+  peak_month: 3         # month of maximum recharge (spring)
+
+wells:                  # rate in m^3/d (negative = pumping)
+  - name: municipal
+    cell: [1, 25, 15]
+    rate: -1500.0
+  - name: irrigation
+    cell: [0, 35, 33]
+    rate: -2500.0
+    months: [5, 6, 7, 8, 9]   # pumps May-Sep only (omit = all year)
+
+observations:           # head observation points
+  obs_west: [0, 25, 8]
+  obs_municipal: [1, 25, 16]
+  obs_irrigation: [0, 35, 34]
+  obs_river: [0, 25, 29]
+  obs_east: [0, 25, 45]
+
+time:                   # used only when building the transient model
+  start: "2020-01-01"
+  n_months: 36
+  nstp: 4               # time steps per month
+  tsmult: 1.2

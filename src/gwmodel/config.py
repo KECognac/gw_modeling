@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 
 import yaml
@@ -56,6 +56,15 @@ class Settings:
         return ws
 
 
+def load_yaml(path: str | Path) -> dict:
+    """Read a model config YAML. Relative paths resolve against ``config/``."""
+    path = Path(path)
+    if not path.is_absolute() and not path.exists():
+        path = REPO_ROOT / "config" / path
+    with open(path) as f:
+        return yaml.safe_load(f)
+
+
 def _resolve(p: str | None) -> Path | None:
     if p is None:
         return None
@@ -63,7 +72,7 @@ def _resolve(p: str | None) -> Path | None:
     return path if path.is_absolute() else REPO_ROOT / path
 
 
-@lru_cache(maxsize=None)
+@cache
 def load_settings(path: str | Path = DEFAULT_SETTINGS) -> Settings:
     with open(path) as f:
         cfg = yaml.safe_load(f) or {}
