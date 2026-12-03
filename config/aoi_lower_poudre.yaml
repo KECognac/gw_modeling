@@ -1,0 +1,233 @@
+# Phase 3: Lower Cache la Poudre River, Colorado (Fort Collins -> Greeley)
+#
+# HUC-10 1019000710 "Coalbank Creek-Cache la Poudre River", ~934 km^2.
+# The Poudre and its alluvial aquifer cross semi-arid plains underlain by
+# low-permeability bedrock (Laramie / Fox Hills / Pierre Shale). Irrigation
+# (ditch seepage and applied water) is the main source of recharge.
+#
+# Units: meters and days. Cell indices are zero-based (layer, row, col).
+
+name: lower_poudre
+
+aoi:
+  huc: "1019000710"
+  crs: "EPSG:26913"          # NAD83 / UTM zone 13N (meters)
+  download_buffer_m: 2000    # pad downloads so edge cells have data
+
+period:
+  start: "2010-01-01"
+  end: "2023-12-31"
+
+grid:
+  cell_size: 250.0           # m
+  dem_resolution: 30         # m, 3DEP
+  layers:
+    # Bottoms follow the land surface: bottom_i = top - sum(thickness[:i+1])
+    thickness: [25.0, 75.0]  # layer 1: alluvium/weathered zone; layer 2: bedrock
+    # Layer-1 thickness from the depth of wells completed in unconsolidated deposits
+    # (USGS aquifer codes 111*/112*, DWR "ALLUVIAL"); these wells are usually drilled
+    # to the shale bedrock. Replaces thickness[0] when enabled.
+    layer2_min_depth_below_m: 5.0   # wells (targets, pumping) go in layer 2 only this far below layer 1
+    layer1_from_wells:
+      enabled: true
+      default: median        # far from wells: the median well depth (or a number, m)
+      neighbors: 8           # inverse-distance weighting of log-thickness
+      search_m: 4000         # blend toward the default beyond about this distance
+      min_m: 5.0
+      max_m: 60.0
+
+properties:
+  # Layer-1 K comes from zones. "alluvium" = cells within the Poudre valley,
+  # defined by height above the river (HAND) below a threshold.
+  alluvium_hand_max: 12.0    # m above the nearest Poudre cell
+  k_alluvium: 40.0           # m/d
+  k_upland: 5.0              # m/d (terrace gravel, eolian sand, silt; 1.0 before layer 1 came from well depths)
+  k_bedrock: 0.05            # m/d (layer 2)
+  anisotropy: 10.0           # kh / kv
+  sy_alluvium: 0.2
+  sy_upland: 0.1
+  ss: 1.0e-5                 # 1/m
+
+streams:
+  mainstem_name: "Cache la Poudre River"   # NHD gnis_name -> RIV
+  river:
+    # Stage: NHDPlus smoothed profile shifted onto the lidar DEM (3-km running median
+    # of the difference), forced to never rise downstream. "cummin" (running minimum of
+    # the cell-minimum DEM) was the Phase 3 method; gravel pits near Greeley dragged its
+    # stage up to 19 m below the channel for the last 8 km.
+    stage_method: nhd_lidar
+    stage_window_km: 3.0
+    stage_pit_m: 2.5         # cells this far below the NHDPlus profile are pits, not channel
+    package: sfr             # sfr (routed, Manning stage) or riv (fixed stage)
+    sfr:
+      # Streambed top = lidar water surface - this depth (lidar flights see the low-flow
+      # water surface); stage then comes from Manning's equation and the routed flow.
+      depth_at_flight_m: 0.5
+      mannings_n: 0.035
+      min_slope: 0.0001
+      # Upstream inflow: daily flow at the upstream gage (monthly means; long-term
+      # mean for steady state). Diversions (DWR DITCH/PUMP structures) are taken out
+      # as negative runoff, which MF6 limits to the flow available. Returns, sewer
+      # and outfall releases (DWR OTHER structures) are added as inflow.
+      diversions: true
+      water_districts: [3]
+      structure_search_m: 600   # structures this close to the main river
+      return_pattern: "RETURN|SEWER|OUTFALL|WWTP"
+    width: 25.0              # m
+    depth: 1.0               # m, stage to river bottom
+    k_bed: 1.0               # m/d
+    bed_thickness: 1.0       # m
+  tributaries:               # other NHD streams -> DRN at the cell's lowest DEM elevation
+    ftypes: [460, 558]       # StreamRiver, ArtificialPath (canals/ditches, 336, excluded)
+    width: 3.0
+    k_bed: 0.5
+    bed_thickness: 1.0
+    depth_below_dem: 0.5
+  surface_drains:            # DRN at land surface in every other active cell, so the
+    enabled: true            # water table cannot rise above ground (excess = runoff)
+    cond_per_area: 1.0       # conductance per cell area (1/d)
+    # No drain below the nearest river stage + this (m). Gravel pits along the Poudre
+    # have mean land surface up to ~20 m below the river; as drains they pulled
+    # ~300,000 m3/d of river water through the aquifer.
+    min_hand_m: 0.0
+  reservoirs:
+    enabled: true
+    min_area_km2: 0.2
+    k_bed: 0.05              # m/d; reservoirs are partly sealed by fine sediment
+    bed_thickness: 1.0
+    depth: 3.0               # mean water depth below the DEM water surface
+  east_boundary:
+    # GHB on the eastern divide. On these flat plains the groundwater divide need not
+    # follow the surface-water divide, and the Phase 3 heads there were 5-15 m too
+    # high with a no-flow edge. Cells on the east edge of the domain get a GHB in
+    # layer 1 with head = land surface - the median observed depth to water in
+    # wells near that edge, applied at distance_m outside the domain.
+    enabled: true
+    search_m: 3000           # wells this close to the edge set the depth to water
+    distance_m: 1000         # conductance = K * (cell width * saturated thickness) / distance
+
+pumping:
+  # Groundwater pumping (WEL), from Colorado DWR.
+  # Metered: annual diversion records of well structures (WDIDs). Each well's water
+  #   classes repeat the same water, so the largest class per year is used.
+  # Unmetered: constructed, unplugged irrigation-well permits not tied to a metered
+  #   WDID. Few wells here have records, so their pumping is an estimate:
+  #   yield x full_capacity_days per year, spread over the irrigation months.
+  #   Calibration scales it (calibration.parameters.pumping_unmetered).
+  enabled: true
+  water_districts: [2, 3]    # South Platte (2) and Cache la Poudre (3)
+  counties: [LARIMER, WELD]
+  months: [5, 6, 7, 8, 9]    # pumping season
+  unmetered:
+    enabled: true
+    min_yield_gpm: 50          # smaller (lawn, garden) wells are left out
+    default_yield_gpm: 350     # median yield of large irrigation wells with a pump test
+    full_capacity_days: 10     # equivalent days per year at full yield (~15 acre-ft/yr per 350 gpm well)
+    exclude_categories: [Residential]
+
+recharge:
+  # Precipitation recharge: daily soil-water bucket driven by gridMET pr and pet
+  soil_capacity_mm: 100.0    # plant-available water the soil holds before draining
+  pet_factor: 0.8            # scales gridMET reference ET to actual ET demand
+  # Irrigation recharge on NLCD cultivated land (81 pasture/hay, 82 crops)
+  irrigation:
+    enabled: true
+    nlcd_year: 2019
+    classes: [81, 82]
+    rate_mm_per_year: 200.0  # deep percolation + canal seepage, spread over the season
+    months: [5, 6, 7, 8, 9]
+
+evt:
+  enabled: true
+  extinction_depth: 2.0      # m below land surface
+  pet_factor: 1.0            # max ET rate = pet_factor * gridMET pet
+
+observations:
+  gages:                     # streamgages bracketing the modeled Poudre reach
+    # Above Boxelder Creek near Timnath (USGS 06752280), where the river enters the
+    # model domain. The Fort Collins gage (06752260) is ~5 km upstream, above reservoir
+    # inlets that take most of the winter flow, so it overstated the SFR inflow and
+    # mixed those diversions into the winter-gain target.
+    upstream: "USGS-06752280"
+    # Near Greeley (USGS 06752500): USGS record ends in 1998; operated by
+    # Colorado DWR since then as station CLAGRECO.
+    downstream: "DWR-CLAGRECO"
+  head_min_measurements: 3   # wells need at least this many readings 2010-2023
+  # Driller-reported static water levels on DWR well permits: one reading per well at
+  # completion, often before the level recovered from drilling, and located only to
+  # a quarter-quarter section for many older permits. Many more wells than the
+  # monitoring network (and they reach the uplands), so they are a separate target
+  # group with a large error (calibration.observations.permit_head_sigma_m).
+  permit_levels:
+    enabled: true
+    min_year: null           # e.g. 1980 to drop old permits
+  dwr_search_radius_mi: 25
+
+solver:                      # IMS settings (passed to flopy.mf6.ModflowIms)
+  complexity: complex
+  outer_dvclose: 0.01        # m; head-change closure
+  inner_dvclose: 0.001
+  rcloserecord: [50.0, "strict"]   # m^3/d; flow-residual closure
+  outer_maximum: 500
+  inner_maximum: 500
+  backtracking_number: 20
+  print_option: summary
+
+time:
+  nstp: 2                    # time steps per monthly stress period
+  tsmult: 1.0
+
+calibration:
+  # Phase 4: steady-state history matching with PEST++ (pestpp-ies) via pyemu.
+  # Every parameter is a multiplier on the Phase 3 values above, so 1.0 = uncalibrated.
+  # Bounds are on the multiplier; the prior spans them (+/- 2 standard deviations, log10).
+  parameters:
+    k1_zone:     {lower: 0.1,  upper: 10.0}   # layer-1 K, one multiplier per zone (alluvium, upland)
+    k1_pp:       {lower: 0.2,  upper: 5.0, spacing_cells: 20, variogram_range_m: 10000}
+    k2:          {lower: 0.1,  upper: 10.0}   # bedrock K
+    vani:        {lower: 0.1,  upper: 10.0}   # multiplies kv (k33) only
+    recharge:    {lower: 0.4,  upper: 2.5}    # total recharge
+    riv_cond:    {lower: 0.1,  upper: 10.0}   # Poudre streambed conductance
+    res_cond:    {lower: 0.1,  upper: 10.0}   # reservoir bed conductance
+    ghb_cond:    {lower: 0.1,  upper: 100.0}  # eastern-divide GHB conductance
+    ghb_head:    {lower: -10.0, upper: 10.0}  # added to the GHB head (m), not a multiplier
+    pumping_unmetered: {lower: 0.1, upper: 10.0}  # estimated (unmetered) irrigation pumping
+    # Transient calibration only
+    sy:          {lower: 0.25, upper: 2.0}    # layer-1 specific yield, one multiplier per zone
+    ss:          {lower: 0.1,  upper: 10.0}   # specific storage
+  ult_bounds:                                 # physical limits after all multipliers (m/d)
+    k1: [0.01, 500.0]
+    k2: [0.0005, 5.0]
+    sy: [0.01, 0.35]
+  observations:
+    head_sigma_m: 3.0          # long-term median heads: measurement + DEM + cell-averaging error
+    permit_head_sigma_m: 6.0   # permit static levels (cell medians): driller readings + location error
+    # The winter gain between the gages includes wastewater effluent and Boxelder
+    # Creek, so it bounds groundwater discharge from above. It is treated as an
+    # inequality: discharge between these fractions of the observed gain.
+    discharge_fraction: [0.6, 1.0]
+    discharge_sigma_fraction: 0.05   # of the observed gain
+    # Reservoir seepage: the steady model keeps every reservoir full all year, so
+    # heads alone let the calibration trade recharge for seepage. Inequality: net
+    # seepage no more than this long-term rate over the reservoir area. Plains
+    # reservoirs here are full for part of the year and partly sealed by fine
+    # sediment; ~1 cm/d while full for half the year is about 1.8 m/yr.
+    reservoir_seepage_max_m_per_yr: 2.0
+    reservoir_seepage_sigma_fraction: 0.1
+  # Transient calibration (scripts/calibrate_aoi.py --calibrate transient): the monthly
+  # model, whose steady spin-up (mean stresses) is compared with the long-term and
+  # permit targets above. Added targets: monthly head changes at the wells measured
+  # 2010-2023 (each well's monthly mean minus its record mean, so a datum offset
+  # doesn't count twice) and the groundwater discharge in each winter month, as the
+  # same inequality as the steady target (discharge_fraction of that month's gain).
+  transient:
+    head_change_sigma_m: 0.4       # monthly-mean head change; mostly model error, not measurement
+                                   # (0.4 starts this group near the long-term head phi)
+    discharge_months: [11, 12, 1, 2]
+    discharge_min_days: 20         # months with fewer days of gain data are skipped
+    discharge_sigma_fraction: 0.1  # of the long-term winter gain, per month
+  ies:
+    num_reals: 48
+    noptmax: 4
+    num_workers: 10
+    seed: 4242

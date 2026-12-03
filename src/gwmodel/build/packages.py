@@ -73,21 +73,62 @@ def streambed_conductance(k_bed, width, length, thickness):
     return np.asarray(k_bed) * np.asarray(width) * np.asarray(length) / np.asarray(thickness)
 
 
-def add_riv(gwf, cells, stage, rbot, cond, boundname: str = "river", pname: str = "riv",
-            obs_file: str | None = None):
+def add_riv(gwf, cells, stage, rbot, cond, boundname="river", pname: str = "riv",
+            obs_file: str | None = None, filename: str | None = None):
     """River cells (steady geometry). Arrays must be one value per cell.
 
-    If ``obs_file`` is given, the total river flux (negative = groundwater
-    discharge to the river) is written there every time step.
+    ``boundname`` is one name for all cells or one name per cell. If
+    ``obs_file`` is given, the total flux for each name (observation
+    ``<name>_q``; negative = groundwater discharge to the river) is written
+    there every time step. Use a distinct ``pname``/``filename`` for a second
+    RIV package (e.g. reservoirs).
     """
+    names = [boundname] * len(cells) if isinstance(boundname, str) else list(boundname)
     # MF6 RIV record order: cellid, stage, cond, rbot, boundname
-    spd = [[c, s, k, b, boundname] for c, s, k, b in zip(cells, stage, cond, rbot)]
+    spd = [[c, s, k, b, n] for c, s, k, b, n in zip(cells, stage, cond, rbot, names)]
+    kw = {"filename": filename} if filename else {}
     riv = flopy.mf6.ModflowGwfriv(
+        gwf, stress_period_data={0: spd}, boundnames=True, pname=pname, save_flows=True, **kw
+    )
+    if obs_file:
+        obs = [(f"{n}_q", "RIV", n) for n in dict.fromkeys(names)]
+        riv.obs.initialize(continuous={obs_file: obs})
+    return riv
+
+
+def add_drn(gwf, cells, elev, cond, boundname="drains", pname: str = "drn",
+            obs_file: str | None = None):
+    """Drains: remove water when the head is above ``elev``. Same naming rules as ``add_riv``."""
+    names = [boundname] * len(cells) if isinstance(boundname, str) else list(boundname)
+    spd = [[c, e, k, n] for c, e, k, n in zip(cells, elev, cond, names)]
+    drn = flopy.mf6.ModflowGwfdrn(
         gwf, stress_period_data={0: spd}, boundnames=True, pname=pname, save_flows=True
     )
     if obs_file:
-        riv.obs.initialize(continuous={obs_file: [(f"{boundname}_q", "RIV", boundname)]})
-    return riv
+        drn.obs.initialize(continuous={obs_file: [(f"{n}_q", "DRN", n) for n in dict.fromkeys(names)]})
+    return drn
+
+
+def add_ghb(gwf, cells, bhead, cond, boundname="ghb", pname: str = "ghb",
+            obs_file: str | None = None):
+    """General-head boundary: flow = cond * (bhead - head). Same naming rules as ``add_riv``."""
+    names = [boundname] * len(cells) if isinstance(boundname, str) else list(boundname)
+    spd = [[c, h, k, n] for c, h, k, n in zip(cells, bhead, cond, names)]
+    ghb = flopy.mf6.ModflowGwfghb(
+        gwf, stress_period_data={0: spd}, boundnames=True, pname=pname, save_flows=True
+    )
+    if obs_file:
+        ghb.obs.initialize(continuous={obs_file: [(f"{n}_q", "GHB", n) for n in dict.fromkeys(names)]})
+    return ghb
+
+
+def add_evt(gwf, surface, depth, rate: dict, pname: str = "evt"):
+    """Array ET from groundwater (EVTA). ``rate`` maps stress period -> max ET rate.
+
+    ET is ``rate`` at the ``surface`` and falls linearly to zero at ``depth`` below it.
+    """
+    return flopy.mf6.ModflowGwfevta(gwf, surface=surface, depth=depth, rate=rate, pname=pname,
+                                    save_flows=True)
 
 
 def add_rch(gwf, recharge: dict, pname: str = "rch"):
@@ -95,12 +136,24 @@ def add_rch(gwf, recharge: dict, pname: str = "rch"):
     return flopy.mf6.ModflowGwfrcha(gwf, recharge=recharge, pname=pname, save_flows=True)
 
 
-def add_wel(gwf, spd: dict, pname: str = "wel"):
-    """Wells. ``spd`` maps stress period -> list of ``[cell, q]`` (q < 0 is pumping).
+def add_wel(gwf, spd: dict, pname: str = "wel", boundnames: bool = False,
+            filename: str | None = None, obs_file: str | None = None, obs_name: str | None = None,
+            auto_flow_reduce: float | None = 0.1):
+    """Wells. ``spd`` maps stress period -> list of ``[cell, q]`` (q < 0 is pumping),
+    or ``[cell, q, boundname]`` with ``boundnames=True``.
 
     An empty list for a period switches all wells off from that period on.
+    ``auto_flow_reduce`` (fraction of the cell thickness) cuts pumping as a cell
+    goes dry, so wells cannot pump water a dry cell doesn't have.
     """
-    return flopy.mf6.ModflowGwfwel(gwf, stress_period_data=spd, pname=pname, save_flows=True)
+    kw = {"filename": filename} if filename else {}
+    if auto_flow_reduce:
+        kw["auto_flow_reduce"] = auto_flow_reduce
+    wel = flopy.mf6.ModflowGwfwel(gwf, stress_period_data=spd, pname=pname, save_flows=True,
+                                  boundnames=boundnames, **kw)
+    if obs_file and obs_name:
+        wel.obs.initialize(continuous={obs_file: [(f"{obs_name}_q", "WEL", obs_name)]})
+    return wel
 
 
 # --- observations and output -------------------------------------------------

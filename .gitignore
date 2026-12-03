@@ -11,6 +11,8 @@ env/
 # Data caches and generated models
 /data/
 /models/
+# HyRiver HTTP request cache (aiohttp_cache.sqlite, gridMET chunks)
+cache/
 
 # MODFLOW outputs (anywhere)
 *.hds
@@ -25,3 +27,9 @@ mfsim.lst
 .DS_Store
 .vscode/
 .idea/
+
+# pyemu logs
+PstFrom.log
+
+# Rendered reports (scripts/build_report.py)
+/reports/

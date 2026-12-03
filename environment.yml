@@ -20,16 +20,22 @@ dependencies:
   - rioxarray
   - xarray
   - netcdf4
+  - contextily        # web-map basemaps for figures
   # --- data clients ---
   - dataretrieval     # USGS water data (streamflow, groundwater levels)
   - py3dep            # 3DEP elevation (HyRiver)
   - pynhd             # NHDPlus flowlines, WBD HUC boundaries (HyRiver)
   - pygridmet         # gridMET climate (HyRiver)
   - pygeohydro        # NWIS helpers, soils, land cover (HyRiver)
+  # --- calibration (Phase 4) ---
+  - pestpp            # PEST++ (pestpp-ies, pestpp-glm, ...)
+  - pyemu             # PEST++ interface (PstFrom), ensembles
   # --- dev ---
   - jupyterlab
   - ipykernel
   - pytest
   - ruff
+  - nbstripout        # strips notebook outputs on commit (run `nbstripout --install` once per clone)
   - pip:
+      - pypestutils   # fast pilot-point kriging for pyemu (not on conda-forge for osx-arm64)
       - -e .

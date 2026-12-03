@@ -255,10 +255,69 @@ cached) data, builds, runs, and writes a summary report of fit statistics.
 - [x] Phase 2a: synthetic steady-state model from YAML
 - [x] Phase 2b: synthetic transient model with OBS output
 - [x] Phase 2c: Theis / analytical tests pass
-- [ ] Phase 3a–b: AOI + georeferenced grid
-- [ ] Phase 3c: DEM-based top and layer bottoms
-- [ ] Phase 3d–e: streams (DRN/RIV → SFR) and lateral boundaries
-- [ ] Phase 3f: NWIS streamflow + groundwater levels downloaded and processed
-- [ ] Phase 3g: gridMET recharge (and ET) per stress period
-- [ ] Phase 3h–i: steady + transient AOI model runs; fit statistics reported
-- [ ] Phase 4: calibration / scenarios / extensions
+- [x] Phase 3a–b: AOI + georeferenced grid (Lower Cache la Poudre, HUC-10 1019000710)
+- [x] Phase 3c: DEM-based top and layer bottoms
+- [x] Phase 3d–e: streams (RIV/DRN), reservoirs, land-surface seepage drains; no-flow divide
+  - [x] SFR for the Poudre (routing, DWR diversions and returns, ungaged inflow; Phase 4a)
+  - [x] head-dependent boundary on the eastern divide (GHB, Phase 4a; helps only a little)
+- [x] Phase 3f: USGS + Colorado DWR streamflow and groundwater levels downloaded and processed
+- [x] Phase 3g: gridMET recharge (soil-water bucket + NLCD irrigation) and ET per stress period
+- [x] Phase 3h–i: steady + transient AOI model runs; fit statistics reported
+  - first pass: long-term heads scaled RMSE ~3.3%; discharge to the river ~50% of the observed winter gain
+- [x] Phase 4a: steady-state calibration with PEST++ IES (pyemu `PstFrom`: K zones + pilot points,
+  recharge, conductances; long-term heads + discharge inequality)
+  - head RMSE 6.1 → 4.8 m; bedrock K, kv and Poudre conductance pin at lower bounds and
+    discharge stays below its target → structural fixes needed
+  - eastern-divide GHB tested: RMSE 4.82 → 4.73 m, net boundary flow ≈ 0 (no large eastward
+    outflow); Poudre conductance and bedrock K still pinned
+  - river stage fixed (NHDPlus profile on lidar, gravel pits skipped; the running-minimum
+    stage was up to 19 m low near Greeley): RMSE 4.73 → 4.50 m, Poudre conductance and kv
+    off their bounds; only bedrock K pinned
+  - layer-1 thickness from depths of alluvial / terrace wells (median 12 m vs flat 25 m) and
+    prior upland K 1 → 5 m/d: RMSE 4.50 → 3.58 m, discharge 48 → 74% of the winter gain
+    (in range); bedrock K still pinned; reservoir seepage ~5 m/yr is too high
+  - pumping (WEL): DWR metered wells (63, ~6,000 m³/d) + estimated unmetered irrigation
+    permits (756, yield × 10 d/yr ≈ 45,000 m³/d, calibrated ×0.31): fit unchanged
+    (RMSE 3.62 m), discharge 56%; bedrock K still pinned
+  - reservoir seepage limited to 2 m/yr (inequality target): seepage 171,000 → 72,000 m³/d,
+    recharge ×1.44 takes up the slack, RMSE 3.64 m; **no parameter pinned**
+  - Poudre as SFR (Fort Collins inflow, 16 DWR diversions, 9 returns, ungaged inflow closing
+    the gage balance, Manning stage): head fit unchanged (RMSE 3.64 m); the river still
+    loses ~210,000 m³/d to the valley, and simulated Greeley low flows are 2–3× too low
+  - land-surface drains kept at or above the river stage (gravel pits had drained ~314,000
+    m³/d of river water): the gaged reach now gains ~38,000 m³/d, Greeley winter flow
+    3.8 vs 3.0 m³/s observed, RMSE 3.65 m; upland K at its upper bound
+  - inflow and winter gain from the Timnath gage (where the river enters the domain) instead
+    of Fort Collins: winter gain 198,000 → 236,000 m³/d, discharge 115,000 m³/d (49%),
+    Timnath low flows now match; recharge ×1.73 and upland K at its upper bound trade off
+    → next: transient calibration (recent heads, monthly gain, SFR flows)
+- [x] Domain map on a web basemap (`gwmodel.post.maps.domain_map`, notebook 11)
+- [x] More head data from the DWR API before transient calibration
+  - DWR wells within 30 m of a USGS well were dropped as duplicates even when DWR had the
+    longer record (transducers); their measurements are now merged under the USGS id:
+    recent wells 2 → 4 (NAWQA 15: 19 → ~2,300 readings; LSP-061 and LSP-141 added)
+  - DWR telemetry `WLEVEL` stations checked: the two inside the domain (LSP-062, LSP-141)
+    are already in the water-level records
+  - well-permit static water levels (`staticWaterLevel`, driller reading at completion):
+    302 cell-median targets from 486 wells (279 cells without a monitoring well), wells
+    below the model bottom dropped, σ 6 m; the calibrated model fits them without bias
+  - steady recalibration with both: phi 974 (691 monitoring heads, 275 permit heads),
+    RMSE 3.67 m, discharge 48%, no scalar parameter at a bound (upland K 9.6×)
+- [x] Phase 4b: transient calibration (recent heads, monthly winter gain, Sy)
+  - `setup_pest(..., transient=True)`: monthly model with its steady spin-up compared with
+    the long-term and permit targets, monthly head changes at the 4 recent wells (σ 0.4 m),
+    winter-month discharge inequalities (56 months), reservoir seepage limit; Sy (2 zones)
+    and Ss added; recharge, Ss and unmetered pumping scaled by `apply_scalars` (FACTOR / list
+    edits, so the 169 monthly recharge arrays stay binary); one run ≈ 65 s
+  - `scripts/calibrate_aoi.py --calibrate transient` (≈ 65 min, 4 IES iterations, 304 runs):
+    phi 4,282 → 1,516; monthly head-change RMSE 0.82 → 0.48 m (DWR-1244's ±1.5 m out-of-
+    phase swing → ±0.3 m); winter discharge 36% → 68% of the monthly gain (18/56 months
+    still < 60%); spin-up head RMSE 3.77 m (steady calibration 3.67 m)
+  - what the monthly data changed: streambed K ×0.47 → ×5, alluvium Sy 0.30, Ss 3e-6 /m;
+    newly at bounds: bedrock K (lower), kv (upper), upland Sy (upper, 0.2)
+  - not fit: SB00606517BBC's 2012–13 drought low (unmetered pumping is the same every
+    year); all 4 recent wells 3–5 m too high in absolute terms (only changes were targets)
+  - `calibration.transient_fit` scores any monthly run against these targets (notebook 13)
+  - next: year-varying pumping (irrigation demand), recent mean heads as absolute targets,
+    bedrock zones
+- [ ] Phase 4c: scenarios / extensions
